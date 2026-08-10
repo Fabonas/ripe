@@ -1,4 +1,7 @@
+use std::error::Error;
+
 use clap::{Args, Subcommand};
+use serde_json::*;
 
 #[derive(Subcommand)]
 pub enum Action {
@@ -13,7 +16,6 @@ pub enum Action {
 
 #[derive(Args, Debug)]
 pub struct AddArgs {
-  #[arg(short = 'n', long)]
   name: String,
   #[arg(short = 'e', long)]
   expiry: Option<String>,
@@ -27,7 +29,6 @@ pub struct AddArgs {
 
 #[derive(Args, Debug)]
 pub struct ConsumeArgs {
-  #[arg(short = 'n', long)]
   name: String,
   #[arg(short = 'a', long)]
   amount: Option<u32>,
@@ -35,7 +36,6 @@ pub struct ConsumeArgs {
 
 #[derive(Args, Debug)]
 pub struct UpdateArgs {
-  #[arg(short = 'n', long)]
   name: String,
   #[arg(short = 'a', long)]
   inc: bool,
@@ -51,7 +51,6 @@ pub struct UpdateArgs {
 
 #[derive(Args, Debug)]
 pub struct SearchArgs {
-  #[arg(short = 'n', long)]
   name: String,
   #[arg(short = 'j', long)]
   json: Option<bool>,
@@ -81,4 +80,36 @@ pub struct ListArgs {
   expired: Option<bool>,
   #[arg(short = 'j', long)]
   json: Option<bool>,
+}
+
+struct Item {
+  name: String,
+  expiry: String,
+  quantity: u32,
+  unit: String,
+  category: String,
+}
+
+impl Item {
+  pub fn new() -> Self {
+    Self {
+      name: String::new(),
+      expiry: String::new(),
+      quantity: 0,
+      unit: String::new(),
+      category: String::new(),
+    }
+  }
+}
+
+pub fn add_action(args: AddArgs) -> Result<()> {
+  let mut new_item = Item::new();
+
+  new_item.name = args.name;
+  new_item.expiry = args.expiry.expect("There wasn't an expiry data given");
+  new_item.quantity = args.quantity.expect("There wasn't a quantity given");
+  new_item.unit = args.unit.expect("There wasn't a unit given");
+  new_item.category = args.category.expect("There wasn't a category given");
+
+  Ok(())
 }

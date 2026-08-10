@@ -1,16 +1,27 @@
 mod actions;
-use actions::Action;
-use clap::Parser;
+mod cli;
+mod config;
 
-#[derive(Parser)]
-#[command(name = "ripe")]
-struct Cli {
-  #[command(subcommand)]
-  action: Option<Action>,
-}
+use actions::*;
+use clap::Parser;
+use cli::Cli;
+use config::Config;
+use std::path::PathBuf;
 
 fn main() {
   let cli = Cli::parse();
+
+  let mut conf: Config = Config::new();
+
+  conf
+    .load(&PathBuf::from(".").join("src").join("config.json"))
+    .unwrap();
+
+  conf
+    .save(&PathBuf::from(".").join("src").join("config.json"))
+    .unwrap();
+
+  println!("Conf is: {:?}", conf);
 
   match cli.action {
     Some(action) => match action {
@@ -28,3 +39,5 @@ fn main() {
     }
   }
 }
+
+fn add_action(args: AddArgs) {}
