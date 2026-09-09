@@ -1,43 +1,104 @@
 mod actions;
-mod cli;
+mod command;
 mod config;
+mod date_parsing;
+mod error;
+mod item;
+mod output;
+mod seed;
+mod setup;
+mod storage;
 
-use actions::*;
-use clap::Parser;
-use cli::Cli;
-use config::Config;
-use std::path::PathBuf;
+use command::Command;
+use rusqlite::{Connection, Transaction};
+use std::{
+  io::{self, BufRead, Stdin, Write},
+  path::PathBuf,
+  process::ExitCode,
+};
 
-fn main() {
-  let cli = Cli::parse();
+use crate::{
+  error::{RunError, StorageError},
+  output::render,
+  setup::App,
+};
 
-  let mut conf: Config = Config::new();
+fn main() -> ExitCode {
+  let app = match App::load_config(PathBuf::from(".").join("src").join("config.json")) {
+    Ok(app) => app,
+    Err(error) => {
+      eprintln!("Error: {error}");
+      return ExitCode::FAILURE;
+    }
+  };
 
-  conf
-    .load(&PathBuf::from(".").join("src").join("config.json"))
-    .unwrap();
-
-  conf
-    .save(&PathBuf::from(".").join("src").join("config.json"))
-    .unwrap();
-
-  println!("Conf is: {:?}", conf);
-
-  match cli.action {
-    Some(action) => match action {
-      Action::Add(add_args) => println!("Add action: {:?}", add_args),
-      Action::Consume(consume_args) => println!("Consume action: {:?}", consume_args),
-      Action::Update(update_args) => println!("Update action: {:?}", update_args),
-      Action::Search(search_args) => println!("Search action: {:?}", search_args),
-      Action::Expire(expire_args) => println!("Expire action: {:?}", expire_args),
-      Action::Stats(stats_args) => println!("Stats action: {:?}", stats_args),
-      Action::List(list_args) => println!("List action: {:?}", list_args),
-    },
-
-    None => {
-      println!("No action specified.");
+  match run(app) {
+    Ok(()) => ExitCode::SUCCESS,
+    Err(error) => {
+      eprintln!("Error: {error}");
+      ExitCode::FAILURE
     }
   }
 }
 
-fn add_action(args: AddArgs) {}
+fn run(mut app: App) -> Result<(), StorageError> {
+  let stdin = io::stdin();
+
+  let mut handle = stdin.lock();
+  println!(
+    "Available commands: add, shop, consume, expiry, search, list, seed, help, exit, delete_database"
+  );
+  println!("Type 'help' or 'help <command>' for details.");
+
+  loop {
+    print!("ripe> ");
+    if let Err(e) = io::stdout().flush() {
+      eprintln!("Error flushing stdout: {}", e);
+      break;
+    }
+
+    let mut line = String::new();
+
+    let line_len = match handle.read_line(&mut line) {
+      Err(e) => {
+        eprintln!("Error reading line: {}", e);
+        break;
+      }
+      Ok(len) => len,
+    };
+
+    if line_len == 0 {
+      break;
+    }
+
+    let command = match line.parse::<Command>() {
+      Ok(cmd) => cmd,
+      Err(error) => {
+        println!("{error}");
+        continue;
+      }
+    };
+
+    let storage: &mut Connection = app.storage();
+
+    let mut tx = storage.transaction()?;
+    let run_result = command.run(&mut tx);
+    tx.commit()?;
+
+    match run_result {
+      Err(RunError::Input(error)) => {
+        println!("{error}");
+        continue;
+      }
+
+      Err(RunError::Storage(error)) => return Err(error),
+      Ok(report) => {
+        if !render(report) {
+          break;
+        }
+      }
+    }
+  }
+
+  Ok(())
+}
